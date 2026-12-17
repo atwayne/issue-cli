@@ -1,0 +1,93 @@
+PowerShell issue CLI
+
+Load issue.psm1 with Import-Module in your PowerShell profile.
+The issue alias invokes Invoke-Issue.
+
+USAGE
+  issue help                         Show this help without accessing the store.
+  issue list                         Show open issues in an id/createdAt/title table.
+  issue get <issue-id>                Return an issue object with metadata and body.
+  issue new <issue-title> <issue-body>
+                                     Create an open issue. Alias: create.
+  issue update <issue-id> <issue-body>
+                                     Replace the body, preserving the title and filename.
+  issue complete <issue-id>          Mark an issue done. Alias: done.
+  issue delete <issue-id>            Mark an issue deleted. Aliases: remove, del.
+
+ARGUMENTS
+  <issue-id>    A positive integer returned by a create command.
+  <issue-title> Non-empty single-line title passed as one quoted string or variable.
+                Surrounding whitespace is trimmed; the title is stored separately.
+                The filename uses a lowercase title slug: runs of non-letter/digit
+                characters become hyphens. The title must contain a letter or digit.
+  <issue-body>  Non-empty Markdown passed as one quoted string or string variable.
+                Use a here-string or `n in a double-quoted string for multiple lines.
+                Pass only body content; the CLI generates the metadata header.
+
+EXAMPLES
+  issue new 'submit issue-cli' 'Implement the PowerShell issue CLI.'
+  issue create 'Improve search' 'Support exact matches.'
+  issue list
+  issue get 1 | ConvertTo-Json
+  issue update 1 "# Fix login timeout`n`nRetry the expired request."
+  issue complete 1
+  issue done 2
+  issue delete 1
+  issue remove 2
+  issue del 2
+
+  $body = "# Investigate timeout`n`n- Reproduce the failure."
+  $created = issue new 'Investigate timeout' $body
+  $existing = issue get $created.id
+  $existing.title
+  $existing.body
+  issue update $created.id "$body`n- Record the cause."
+  issue done $created.id
+  issue new 'Investigate timeout' 'Reproduce the failure.' | ConvertTo-Json
+
+CONFIGURATION
+  Set ISSUE_ROOT in .env beside issue.psm1.
+  Default: D:\OneDrive\appdata\issue-cli\
+  Example: ISSUE_ROOT=D:\OneDrive\appdata\issue-cli\
+  Relative paths resolve against the script directory.
+  Quotes and comments are supported; backslashes are literal.
+  Values are not executed or interpolated; environment variables are not changed.
+  Configuration is reread for each get, list, or mutation command.
+
+STORAGE AND OUTPUT
+  index.json holds the version, next ID, and issue metadata.
+  issues\<issue-id>-<yyyy-MM-dd>-<title-slug>.md holds the UTF-8 Markdown body.
+  The date is the UTC creation date. Example: 1-2026-12-17-submit-issue-cli.md.
+  Existing issues\<issue-id>.md files remain supported without renaming.
+  Mutation commands return one metadata object with:
+    id, title, state, createdAt, updatedAt, completedAt, deletedAt, bodyPath.
+  Written issues also have bodyFormat: metadata-table-v1.
+  Markdown files start with # HEAD, a metadata table, then # BODY and the body.
+  Header fields are Id, Title, State, then CreatedAt, UpdatedAt, CompletedAt,
+  and DeletedAt. BodyPath is index metadata only, not a header field.
+  Displayed dates use local time in yyyy-MM-dd HH:mm:ss format.
+  Table states are Open, Completed, or Deleted; index states remain open/done/deleted.
+  Creation, updates, completion, and deletion regenerate the header from the index.
+  Body content is preserved verbatim after the generated # BODY heading.
+  Legacy body-only files gain a header on their next mutation.
+  issue get accepts only an issue ID and returns index metadata plus a body string.
+  The body contains only the original content, without the generated header.
+  Open, done, and deleted issues can be read without changing metadata or bodies.
+  Legacy body-only files are returned as body content without adding a header.
+  Earlier generated headers remain readable and adopt the new order on mutation.
+  issue list accepts no arguments and outputs columns in order: id, createdAt, title.
+  The displayed createdAt is local time in yyyy-MM-dd HH:mm:ss format.
+  Only open issues are active; done and deleted issues are excluded.
+  An empty or uninitialized store outputs: No active issues.
+  Listing does not write the index or bodies; it uses the store lock.
+  bodyPath is relative to ISSUE_ROOT. Stored timestamps are UTC ISO 8601 strings.
+  IDs increase and are never reused.
+
+STATES AND ERRORS
+  New issues are open. Completed issues are done. Deleted issues retain their body.
+  Updating a done issue preserves its state.
+  Deleted issues cannot be updated or completed.
+  Repeating completion or deletion leaves timestamps unchanged.
+  Invalid arguments, unknown IDs, damaged indexes, missing bodies, and storage
+  failures produce terminating errors without interactive prompts.
+  Commands wait up to 10 seconds for the store lock.
